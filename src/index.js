@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { discoverRepositories, fetchRepoCommits, fetchPrReviews } from './github.js';
 import { aggregateStats } from './parser.js';
 import { renderSvgCard } from './svg.js';
+import { attachCollaboratorAvatars } from './avatars.js';
 import { renderSectionContent, replaceReadmeSection } from './markdown.js';
 import { commitAndPush } from './git.js';
 
@@ -90,6 +91,8 @@ async function run() {
   const pathsToCommit = [readmePath];
 
   if (format === 'svg' || format === 'both') {
+    const embedded = await attachCollaboratorAvatars(stats.collaborators, { maxHumans });
+    console.log(`Embedded ${embedded} profile avatar(s) as base64 data URIs.`);
     mkdirSync(svgDir, { recursive: true });
     const darkSvg = renderSvgCard(stats, {
       theme: 'dark',

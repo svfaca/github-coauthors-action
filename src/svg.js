@@ -1,5 +1,6 @@
 /**
  * Dark & Light GitHub-native SVG card generator.
+ * Avatar-based layout: circular profile pictures and AI icon badges. No bar charts.
  */
 
 export function escapeXml(str) {
@@ -18,10 +19,9 @@ const THEMES = {
     border: '#30363d',
     text: '#e6edf3',
     muted: '#8b949e',
-    track: '#21262d',
-    accent: '#58a6ff',
-    humanBar: '#3fb950',
-    badgeBg: '#1f2937',
+    avatarRing: '#30363d',
+    monogramBg: '#21262d',
+    monogramText: '#e6edf3',
   },
   light: {
     bg: '#ffffff',
@@ -29,16 +29,15 @@ const THEMES = {
     border: '#d0d7de',
     text: '#1f2328',
     muted: '#656d76',
-    track: '#eaeef2',
-    accent: '#0969da',
-    humanBar: '#1a7f37',
-    badgeBg: '#eef2f6',
+    avatarRing: '#d0d7de',
+    monogramBg: '#eaeef2',
+    monogramText: '#1f2328',
   },
 };
 
 function formatHumanBreakdown(h) {
   const parts = [];
-  const totalCommits = h.commits + h.coauthored;
+  const totalCommits = (h.commits || 0) + (h.coauthored || 0);
   if (totalCommits > 0) {
     parts.push(`${totalCommits} ${totalCommits === 1 ? 'commit' : 'commits'}`);
   }
@@ -55,6 +54,127 @@ function truncate(str, maxLen) {
   return s.length > maxLen ? `${s.slice(0, maxLen - 1)}…` : s;
 }
 
+export function initials(name) {
+  const cleaned = String(name || '')
+    .replace(/^@/, '')
+    .replace(/[^\p{L}\p{N} ]+/gu, ' ')
+    .trim();
+  if (!cleaned) return '?';
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+/**
+ * Inline vector marks drawn in a 24x24 box, centered on (12, 12).
+ * Kept as simple geometry so they stay sharp at avatar size and never need the network.
+ */
+const AI_MARKS = {
+  'grok-bot': `
+    <rect x="5" y="7" width="14" height="11" rx="3.2" fill="none" stroke="#fff" stroke-width="1.7"/>
+    <path d="M12 4.2v2.8" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>
+    <circle cx="12" cy="3.4" r="1.15" fill="#fff"/>
+    <circle cx="9.3" cy="12.2" r="1.25" fill="#fff"/>
+    <circle cx="14.7" cy="12.2" r="1.25" fill="#fff"/>
+    <path d="M9.4 15.4h5.2" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>
+  `,
+  claude: `
+    <g fill="#fff">
+      <rect x="11.15" y="3.2" width="1.7" height="17.6" rx="0.85"/>
+      <rect x="11.15" y="3.2" width="1.7" height="17.6" rx="0.85" transform="rotate(45 12 12)"/>
+      <rect x="11.15" y="3.2" width="1.7" height="17.6" rx="0.85" transform="rotate(90 12 12)"/>
+      <rect x="11.15" y="3.2" width="1.7" height="17.6" rx="0.85" transform="rotate(135 12 12)"/>
+    </g>
+  `,
+  'openai-codex': `
+    <path d="M12 3.4 19.2 7.5v8.9L12 20.6 4.8 16.4V7.5L12 3.4Z" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M12 7.2 16.2 9.6v4.8L12 16.8 7.8 14.4V9.6L12 7.2Z" fill="#fff"/>
+  `,
+  'github-copilot': `
+    <rect x="3.6" y="8.2" width="7.2" height="6.4" rx="3.1" fill="none" stroke="#fff" stroke-width="1.7"/>
+    <rect x="13.2" y="8.2" width="7.2" height="6.4" rx="3.1" fill="none" stroke="#fff" stroke-width="1.7"/>
+    <path d="M10.8 11.2h2.4" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>
+    <circle cx="7.2" cy="11.4" r="1.15" fill="#fff"/>
+    <circle cx="16.8" cy="11.4" r="1.15" fill="#fff"/>
+  `,
+  cursor: `
+    <path d="M7 4.6 18.2 12 12.4 13.3 10.2 19.2 7 4.6Z" fill="#fff"/>
+  `,
+  deepseek: `
+    <path d="M4.2 13.2c1.6-4.4 5.2-6.6 9.2-6.2 2.6.3 4.6 1.8 5.6 3.6.4.7.2 1.4-.5 1.6l-1.8.5c.3 1.6-.4 3.2-2 4.1-2.4 1.4-5.8 1-7.8-1.1-.7.8-1.8 1.3-2.9 1.2.6-1.1.7-2.3.2-3.7Z" fill="#fff"/>
+    <circle cx="14.6" cy="10.4" r="0.9" fill="#0b3a6e"/>
+  `,
+  chatgpt: `
+    <circle cx="12" cy="12" r="7.2" fill="none" stroke="#fff" stroke-width="1.7"/>
+    <path d="M12 6.4v11.2M7.2 9.2l9.6 5.6M7.2 14.8l9.6-5.6" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>
+  `,
+  gemini: `
+    <path d="M12 3.2c.5 4.2 2.6 6.3 6.8 6.8-4.2.5-6.3 2.6-6.8 6.8-.5-4.2-2.6-6.3-6.8-6.8 4.2-.5 6.3-2.6 6.8-6.8Z" fill="#fff"/>
+  `,
+  devin: `
+    <path d="M6.2 7.2h11.6v9.6H6.2z" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M9 10.4 7.4 12 9 13.6M15 10.4 16.6 12 15 13.6M13.1 9.6l-2.2 4.8" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  `,
+  windsurf: `
+    <path d="M4.4 15.6c3.2-1 5.2-3.4 6.2-7.4 1.2 3.2 3.2 5.2 6.4 6.2-2.2.4-3.8 1.6-4.8 3.6-.8-1.8-2.4-2.8-4.6-2.4 1.4-.8 2.2-2 2.4-3.6-1.6 1.8-3.4 2.8-5.6 3.6Z" fill="#fff"/>
+  `,
+  aider: `
+    <path d="M7.2 17.6 12 5.6l4.8 12" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M9.1 13.4h5.8" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>
+  `,
+  coderabbit: `
+    <ellipse cx="9" cy="7.2" rx="1.7" ry="3.4" fill="#fff"/>
+    <ellipse cx="15" cy="7.2" rx="1.7" ry="3.4" fill="#fff"/>
+    <circle cx="12" cy="14.2" r="5" fill="#fff"/>
+    <circle cx="10.2" cy="13.6" r="0.85" fill="#9a3412"/>
+    <circle cx="13.8" cy="13.6" r="0.85" fill="#9a3412"/>
+  `,
+  lovable: `
+    <path d="M12 18.6 5.6 12.4a3.5 3.5 0 0 1 5-4.9L12 8.8l1.4-1.3a3.5 3.5 0 0 1 5 4.9L12 18.6Z" fill="#fff"/>
+  `,
+  bolt: `
+    <path d="M13.4 3.6 6.6 13.2h4.4l-.8 7.2 7.2-10.2h-4.6l.6-6.6Z" fill="#fff"/>
+  `,
+  v0: `
+    <path d="M6.2 7.2 12 17.2 17.8 7.2" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  `,
+};
+
+function aiMark(id) {
+  return AI_MARKS[id] || `
+    <circle cx="12" cy="12" r="3.2" fill="#fff"/>
+  `;
+}
+
+function renderAiAvatar(item, cx, cy, r, clipId) {
+  const color = item.color || '#58a6ff';
+  const scale = (r * 1.15) / 24;
+  const tx = cx - 12 * scale;
+  const ty = cy - 12 * scale;
+  return `
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="${escapeXml(color)}"/>
+    <g transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${scale.toFixed(3)})">${aiMark(item.id)}</g>
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1"/>
+  `;
+}
+
+function renderHumanAvatar(item, cx, cy, r, clipId, theme) {
+  const ring = `<circle cx="${cx}" cy="${cy}" r="${r + 0.6}" fill="none" stroke="${theme.avatarRing}" stroke-width="1.2"/>`;
+  if (item.avatarDataUri && /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(item.avatarDataUri)) {
+    return `
+    <clipPath id="${clipId}"><circle cx="${cx}" cy="${cy}" r="${r}"/></clipPath>
+    <image href="${item.avatarDataUri}" x="${cx - r}" y="${cy - r}" width="${r * 2}" height="${r * 2}" clip-path="url(#${clipId})" preserveAspectRatio="xMidYMid slice"/>
+    ${ring}
+  `;
+  }
+  const label = initials(item.displayName || item.name || item.login);
+  return `
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="${theme.monogramBg}"/>
+    <text x="${cx}" y="${cy + 4.5}" text-anchor="middle" class="monogram">${escapeXml(label)}</text>
+    ${ring}
+  `;
+}
+
 export function renderSvgCard(stats, options = {}) {
   const themeName = options.theme === 'light' ? 'light' : 'dark';
   const theme = THEMES[themeName];
@@ -66,97 +186,90 @@ export function renderSvgCard(stats, options = {}) {
   const aiItems = (stats.aiCoauthors || []).slice(0, maxAi);
   const humanItems = (stats.collaborators || []).slice(0, maxHumans);
 
-  const width = 820;
-  const pad = 24;
-  const colGap = 20;
-  const colWidth = (width - pad * 2 - colGap) / 2; // 376
-  const headerHeight = 56;
-  const sectionHeaderHeight = 32;
-  const rowHeight = 40;
-  const footerHeight = 40;
+  const width = 840;
+  const pad = 20;
+  const colGap = 16;
+  const colWidth = (width - pad * 2 - colGap) / 2;
+  const headerHeight = 52;
+  const sectionHeaderHeight = 34;
+  const rowHeight = 54;
+  const avatarR = 19;
+  const footerHeight = 36;
 
   const maxRows = Math.max(aiItems.length, humanItems.length, 1);
-  const panelHeight = sectionHeaderHeight + maxRows * rowHeight + 16;
-  const height = headerHeight + panelHeight + footerHeight + 12;
-
-  const maxAiCount = Math.max(...aiItems.map((a) => a.commits), 1);
-  const maxHumanCount = Math.max(...humanItems.map((h) => h.totalScore), 1);
+  const panelHeight = sectionHeaderHeight + maxRows * rowHeight + 10;
+  const height = headerHeight + panelHeight + footerHeight;
 
   const leftX = pad;
   const rightX = pad + colWidth + colGap;
   const panelY = headerHeight;
-  const barMaxWidth = colWidth - 32;
 
   const aiRowsSvg = aiItems.length
     ? aiItems
         .map((item, idx) => {
-          const y = panelY + sectionHeaderHeight + idx * rowHeight + 14;
-          const barW = Math.max(6, Math.round((item.commits / maxAiCount) * barMaxWidth));
+          const rowTop = panelY + sectionHeaderHeight + idx * rowHeight;
+          const cy = rowTop + rowHeight / 2;
+          const cx = leftX + 16 + avatarR;
           const countText = `${item.commits} ${item.commits === 1 ? 'commit' : 'commits'}`;
           return `
-    <g transform="translate(${leftX + 16}, ${y})">
-      <circle cx="5" cy="-4" r="4.5" fill="${escapeXml(item.color)}" />
-      <text x="16" y="0" class="row-label">${escapeXml(truncate(item.label, 24))}</text>
-      <text x="${barMaxWidth}" y="0" text-anchor="end" class="row-count">${escapeXml(countText)}</text>
-      <rect x="0" y="9" width="${barMaxWidth}" height="6" rx="3" fill="${theme.track}" />
-      <rect x="0" y="9" width="${barW}" height="6" rx="3" fill="${escapeXml(item.color)}" />
+    <g>
+      ${renderAiAvatar(item, cx, cy, avatarR, `ai-${themeName}-${idx}`)}
+      <text x="${cx + avatarR + 12}" y="${cy + 5}" class="row-label">${escapeXml(truncate(item.label, 22))}</text>
+      <text x="${leftX + colWidth - 16}" y="${cy + 4.5}" text-anchor="end" class="row-count">${escapeXml(countText)}</text>
     </g>`;
         })
         .join('')
     : `
-    <text x="${leftX + 16}" y="${panelY + sectionHeaderHeight + 24}" class="empty-text">No AI co-authors detected yet</text>`;
+    <text x="${leftX + 16}" y="${panelY + sectionHeaderHeight + 28}" class="empty-text">No AI co-authors detected yet</text>`;
 
   const humanRowsSvg = humanItems.length
     ? humanItems
         .map((item, idx) => {
-          const y = panelY + sectionHeaderHeight + idx * rowHeight + 14;
-          const barW = Math.max(6, Math.round((item.totalScore / maxHumanCount) * barMaxWidth));
+          const rowTop = panelY + sectionHeaderHeight + idx * rowHeight;
+          const cy = rowTop + rowHeight / 2;
+          const cx = rightX + 16 + avatarR;
           const breakdown = formatHumanBreakdown(item);
           return `
-    <g transform="translate(${rightX + 16}, ${y})">
-      <circle cx="5" cy="-4" r="4.5" fill="${theme.humanBar}" />
-      <text x="16" y="0" class="row-label">${escapeXml(truncate(item.displayName, 22))}</text>
-      <text x="${barMaxWidth}" y="0" text-anchor="end" class="row-count">${escapeXml(breakdown)}</text>
-      <rect x="0" y="9" width="${barMaxWidth}" height="6" rx="3" fill="${theme.track}" />
-      <rect x="0" y="9" width="${barW}" height="6" rx="3" fill="${theme.humanBar}" />
+    <g>
+      ${renderHumanAvatar(item, cx, cy, avatarR, `human-${themeName}-${idx}`, theme)}
+      <text x="${cx + avatarR + 12}" y="${cy + 5}" class="row-label">${escapeXml(truncate(item.displayName, 20))}</text>
+      <text x="${rightX + colWidth - 16}" y="${cy + 4.5}" text-anchor="end" class="row-count">${escapeXml(breakdown)}</text>
     </g>`;
         })
         .join('')
     : `
-    <text x="${rightX + 16}" y="${panelY + sectionHeaderHeight + 24}" class="empty-text">No collaborators or PR reviewers yet</text>`;
+    <text x="${rightX + 16}" y="${panelY + sectionHeaderHeight + 28}" class="empty-text">No collaborators or PR reviewers yet</text>`;
 
-  const footerY = panelY + panelHeight + 28;
+  const footerY = panelY + panelHeight + 24;
   const footerLeft = `${stats.totalUniqueCommits} unique commits · ${stats.reposScanned} ${stats.reposScanned === 1 ? 'repo' : 'repos'} scanned`;
   const footerRight = `Updated ${updatedDate}`;
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(title)}">
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(title)}">
   <title>${escapeXml(title)}</title>
   <style>
     .title { font: 600 17px -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: ${theme.text}; }
     .subtitle { font: 400 12px -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: ${theme.muted}; }
-    .section-title { font: 600 12px -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: ${theme.muted}; letter-spacing: 0.4px; text-transform: uppercase; }
-    .row-label { font: 600 13px -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: ${theme.text}; }
+    .section-title { font: 600 11.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: ${theme.muted}; letter-spacing: 0.5px; text-transform: uppercase; }
+    .row-label { font: 600 13.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: ${theme.text}; }
     .row-count { font: 400 12px ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace; fill: ${theme.muted}; }
+    .monogram { font: 600 12px -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: ${theme.monogramText}; }
     .empty-text { font: 400 12.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: ${theme.muted}; }
     .footer { font: 400 11.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: ${theme.muted}; }
   </style>
 
   <rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="12" fill="${theme.bg}" stroke="${theme.border}" />
 
-  <text x="${pad}" y="35" class="title">${escapeXml(title)}</text>
-  <text x="${width - pad}" y="35" text-anchor="end" class="subtitle">@${escapeXml(stats.username)}</text>
+  <text x="${pad}" y="33" class="title">${escapeXml(title)}</text>
+  <text x="${width - pad}" y="33" text-anchor="end" class="subtitle">@${escapeXml(stats.username)}</text>
 
-  <!-- Left Panel: AI Co-authors -->
   <rect x="${leftX}" y="${panelY}" width="${colWidth}" height="${panelHeight}" rx="8" fill="${theme.surface}" stroke="${theme.border}" />
   <text x="${leftX + 16}" y="${panelY + 23}" class="section-title">AI Co-authors</text>
   ${aiRowsSvg}
 
-  <!-- Right Panel: Collaborators & PR Reviewers -->
   <rect x="${rightX}" y="${panelY}" width="${colWidth}" height="${panelHeight}" rx="8" fill="${theme.surface}" stroke="${theme.border}" />
   <text x="${rightX + 16}" y="${panelY + 23}" class="section-title">Collaborators &amp; PR Reviewers</text>
   ${humanRowsSvg}
 
-  <!-- Footer -->
   <text x="${pad}" y="${footerY}" class="footer">${escapeXml(footerLeft)}</text>
   <text x="${width - pad}" y="${footerY}" text-anchor="end" class="footer">${escapeXml(footerRight)}</text>
 </svg>
