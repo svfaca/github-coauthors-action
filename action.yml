@@ -1,0 +1,64 @@
+name: 'GitHub Co-authors & Collaborators'
+description: 'Display your AI co-authors, human collaborators, and PR reviewers on your GitHub profile README with dark/light SVG cards or Markdown tables.'
+author: 'Sávio Emmanuel'
+branding:
+  icon: 'users'
+  color: 'blue'
+
+inputs:
+  username:
+    description: 'GitHub username to analyze'
+    required: false
+    default: ${{ github.repository_owner }}
+  token:
+    description: 'GitHub token (default GITHUB_TOKEN scans public repos; provide a PAT to also aggregate accessible private repos without exposing their names)'
+    required: false
+    default: ${{ github.token }}
+  format:
+    description: 'Output format: svg, markdown, or both'
+    required: false
+    default: 'svg'
+  include_reviews:
+    description: 'Count PR reviewers and approvers on PRs authored by username'
+    required: false
+    default: 'true'
+  include_codex_branches:
+    description: 'Infer OpenAI Codex attribution from codex/ branch merges when no explicit trailer exists'
+    required: false
+    default: 'true'
+  include_private:
+    description: 'Include accessible private repositories in aggregated totals (private repo names and commit contents are NEVER exposed)'
+    required: false
+    default: 'true'
+  exclude_repos:
+    description: 'Comma-separated list of owner/repo or owner/* patterns to skip'
+    required: false
+    default: ''
+  max_ai:
+    description: 'Maximum number of AI co-authors to display'
+    required: false
+    default: '8'
+  max_humans:
+    description: 'Maximum number of human collaborators and PR reviewers to display'
+    required: false
+    default: '8'
+  readme_path:
+    description: 'Path to the README file to update'
+    required: false
+    default: 'README.md'
+  svg_dir:
+    description: 'Directory where dark and light SVG cards will be written'
+    required: false
+    default: 'assets/coauthors'
+  card_title:
+    description: 'Title displayed at the top of the SVG card'
+    required: false
+    default: 'Co-authors & Collaborators'
+  commit_changes:
+    description: 'Commit and push updated README and SVG files when changes are detected'
+    required: false
+    default: 'true'
+
+runs:
+  using: 'node20'
+  main: 'src/index.js'

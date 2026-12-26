@@ -1,0 +1,20 @@
+{
+  "name": "github-coauthors-action",
+  "version": "1.0.0",
+  "description": "Automatically display your AI co-authors, human collaborators, and PR reviewers on your GitHub profile README.",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "github-action",
+    "github-profile",
+    "co-authors",
+    "ai-coauthors",
+    "contributors",
+    "svg-card"
+  ],
+  "author": "Sávio Emmanuel",
+  "license": "MIT"
+}
