@@ -1,5 +1,5 @@
-name: 'GitHub Co-authors & Collaborators'
-description: 'Display your AI co-authors, human collaborators, and PR reviewers on your GitHub profile README with dark/light SVG cards or Markdown tables.'
+name: 'Co-authors & Collaborators'
+description: 'Show AI co-authors and collaborators as clickable GitHub profile tiles on your profile README.'
 author: 'Sávio Emmanuel'
 branding:
   icon: 'users'
@@ -55,7 +55,7 @@ inputs:
     required: false
     default: 'README.md'
   svg_dir:
-    description: 'Directory where dark and light SVG cards will be written'
+    description: 'Directory where dark and light SVG tiles will be written (under tiles/)'
     required: false
     default: 'assets/coauthors'
   card_title:

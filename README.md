@@ -1,9 +1,11 @@
-# github-coauthors-action
+# Co-authors & Collaborators
+
+![Co-authors & Collaborators preview](docs/preview-dark.png)
 
 Automatically display your **AI co-authors** (Grok Bot, Claude, GitHub Copilot, OpenAI Codex, Cursor, DeepSeek, Gemini, and more), **human collaborators**, and **PR reviewers/approvers** on your GitHub profile `README.md`.
 
 - **Zero dependencies** — runs natively on Node.js 20 in seconds.
-- **Dark & Light SVG cards** — GitHub-native design with circular profile avatars (real GitHub photos embedded as base64, plus AI icon badges) using `<picture>` with `prefers-color-scheme`, plus optional Markdown tables. AI co-authors and human collaborators are shown together in one list, ordered by contribution count.
+- **Clickable profile tiles** — one dark/light SVG tile per contributor, with the real GitHub `@login`, a base64-embedded GitHub avatar, and a link to `https://github.com/<login>`. AI co-authors and human collaborators share one list, ordered by contribution count.
 - **Automatic repo discovery** — scans all accessible repositories you own or contributed to via GitHub's GraphQL API and deduplicates shared commit SHAs.
 - **Privacy-first** — optionally aggregates accessible private repos using a PAT **without ever exposing private repo names or commit contents**.
 
@@ -59,7 +61,7 @@ That's it! Trigger the workflow manually from the **Actions** tab or wait for th
 | `max_ai` | `8` | Maximum AI co-authors to display |
 | `max_humans` | `8` | Maximum human collaborators & PR reviewers to display |
 | `readme_path` | `README.md` | Path to the README file to update |
-| `svg_dir` | `assets/coauthors` | Output directory for `coauthors-dark.svg` and `coauthors-light.svg` |
+| `svg_dir` | `assets/coauthors` | Output directory for dark and light tiles in `tiles/<slug>-dark.svg` and `tiles/<slug>-light.svg` |
 | `card_title` | `Co-authors & Collaborators` | Card header title |
 | `commit_changes` | `true` | Commit and push updates only when files change |
 
@@ -79,7 +81,8 @@ If you also want to include counts from your **private** repositories:
       - uses: svfaca/github-coauthors-action@v1
         with:
           token: ${{ secrets.COAUTHORS_TOKEN }}
-          exclude_repos: 'some-org/*'
+          exclude_orgs: 'some-org'
+          require_github_profile: 'true'
 ```
 
 > **Privacy guarantee:** Private repository names, file paths, and commit messages are **never** written to your README, SVG cards, or workflow logs — only aggregated totals per co-author or collaborator.
