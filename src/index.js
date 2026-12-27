@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { discoverRepositories, fetchRepoCommits, fetchPrReviews } from './github.js';
-import { aggregateStats } from './parser.js';
+import { aggregateStats, orgExcludePatterns } from './parser.js';
 import { renderContributorTile, tileSlug } from './svg.js';
 import { buildUnifiedList } from './rank.js';
 import { assignProfileLinks, resolveMissingHumanLogins } from './identities.js';
@@ -32,6 +32,7 @@ async function run() {
   const includeCodexBranches = getBoolInput('include_codex_branches', true);
   const includePrivate = getBoolInput('include_private', true);
   const excludeReposRaw = getInput('exclude_repos', '');
+  const excludeOrgsRaw = getInput('exclude_orgs', '');
   const maxAi = Number(getInput('max_ai', '8')) || 8;
   const maxHumans = Number(getInput('max_humans', '8')) || 8;
   const readmePath = getInput('readme_path', 'README.md');
@@ -46,10 +47,13 @@ async function run() {
     throw new Error('Input "token" is required.');
   }
 
-  const excludePatterns = excludeReposRaw
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const excludePatterns = [
+    ...excludeReposRaw
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+    ...orgExcludePatterns(excludeOrgsRaw),
+  ];
 
   console.log(`Discovering accessible repositories for @${username}...`);
   const { userDisplayName, repos } = await discoverRepositories({
@@ -58,7 +62,9 @@ async function run() {
     includePrivate,
     excludePatterns,
   });
-  console.log(`Found ${repos.length} accessible repositories.`);
+  const privateCount = repos.filter((repo) => repo.isPrivate).length;
+  const publicCount = repos.length - privateCount;
+  console.log(`Found ${repos.length} accessible repositories (${publicCount} public, ${privateCount} private).`);
 
   const allCommits = [];
   for (const repo of repos) {

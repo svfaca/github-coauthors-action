@@ -114,6 +114,19 @@ const IGNORED_EMAILS = [
 /**
  * Check if a repo matches any pattern in exclude_repos (owner/repo or owner/*).
  */
+
+/**
+ * Turn a comma-separated list of org logins into owner/* exclude patterns.
+ * Matching is case-insensitive and happens before commit or pull-request reads.
+ */
+export function orgExcludePatterns(excludeOrgs = '') {
+  return String(excludeOrgs || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((org) => `${org.replace(/\/+$/, '')}/*`);
+}
+
 export function isRepoExcluded(nameWithOwner, excludePatterns = []) {
   const target = String(nameWithOwner || '').toLowerCase();
   for (const raw of excludePatterns) {

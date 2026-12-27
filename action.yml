@@ -34,6 +34,10 @@ inputs:
     description: 'Comma-separated list of owner/repo or owner/* patterns to skip'
     required: false
     default: ''
+  exclude_orgs:
+    description: 'Comma-separated org logins to skip before any commit or pull-request reads (case-insensitive)'
+    required: false
+    default: ''
   max_ai:
     description: 'Maximum number of AI co-authors to display'
     required: false

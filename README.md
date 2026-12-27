@@ -54,6 +54,7 @@ That's it! Trigger the workflow manually from the **Actions** tab or wait for th
 | `include_codex_branches` | `true` | Infer OpenAI Codex from `codex/` branch merges when no explicit trailer exists |
 | `include_private` | `true` | Include accessible private repos in totals (never exposes private repo names) |
 | `exclude_repos` | `''` | Comma-separated `owner/repo` or `owner/*` patterns to skip |
+| `exclude_orgs` | `''` | Comma-separated org logins to skip before any commit or pull-request reads (case-insensitive) |
 | `max_ai` | `8` | Maximum AI co-authors to display |
 | `max_humans` | `8` | Maximum human collaborators & PR reviewers to display |
 | `readme_path` | `README.md` | Path to the README file to update |

@@ -5,6 +5,7 @@ import {
   matchAiTool,
   isCodexBranchCommit,
   isRepoExcluded,
+  orgExcludePatterns,
   aggregateStats,
 } from '../src/parser.js';
 
@@ -116,4 +117,13 @@ test('aggregateStats deduplicates SHAs, ignores self/web-flow, and counts review
   assert.equal(joao.approvals, 1);
   const miriam = stats.collaborators.find((c) => c.login === 'miriam');
   assert.equal(miriam.approvals, 1);
+});
+
+test('orgExcludePatterns skips whole orgs case-insensitively before repo reads', () => {
+  const patterns = orgExcludePatterns('Monest-Eng, OtherOrg');
+  assert.deepEqual(patterns, ['Monest-Eng/*', 'OtherOrg/*']);
+  assert.equal(isRepoExcluded('monest-eng/secret-service', patterns), true);
+  assert.equal(isRepoExcluded('MONEST-ENG/another', patterns), true);
+  assert.equal(isRepoExcluded('svfaca/Prospe', patterns), false);
+  assert.equal(isRepoExcluded('otherorg/tool', patterns), true);
 });
