@@ -1,3 +1,6 @@
+import { buildUnifiedList } from './rank.js';
+import { tileSlug } from './svg.js';
+
 /**
  * Markdown rendering and README marker replacement.
  */
@@ -5,60 +8,63 @@
 export const START_MARKER = '<!-- COAUTHORS:START -->';
 export const END_MARKER = '<!-- COAUTHORS:END -->';
 
-export function renderSvgEmbed({ svgDir = 'assets/coauthors', cardTitle = 'Co-authors & Collaborators' }) {
-  const dir = svgDir.replace(/^\/+|\/+$/g, '');
-  const darkPath = `${dir}/coauthors-dark.svg`;
-  const lightPath = `${dir}/coauthors-light.svg`;
-  const alt = cardTitle.replace(/"/g, '&quot;');
+function footerLine(stats, updatedDate) {
+  return `<sub>${stats.totalUniqueCommits} unique commits · ${stats.reposScanned} ${stats.reposScanned === 1 ? 'repo' : 'repos'} scanned · Updated ${updatedDate}</sub>`;
+}
 
-  return [
+export function renderTileEmbed(item, { svgDir = 'assets/coauthors' } = {}) {
+  const dir = svgDir.replace(/^\/+|\/+$/g, '');
+  const slug = item.slug || tileSlug(item);
+  const darkPath = `${dir}/tiles/${slug}-dark.svg`;
+  const lightPath = `${dir}/tiles/${slug}-light.svg`;
+  const alt = String(item.displayName || item.label || 'contributor').replace(/"/g, '&quot;');
+  const picture = [
     '<picture>',
-    `  <source media="(prefers-color-scheme: dark)" srcset="${darkPath}">`,
-    `  <source media="(prefers-color-scheme: light)" srcset="${lightPath}">`,
-    `  <img alt="${alt}" src="${darkPath}" width="100%">`,
+    `<source media="(prefers-color-scheme: dark)" srcset="${darkPath}">`,
+    `<source media="(prefers-color-scheme: light)" srcset="${lightPath}">`,
+    `<img alt="${alt}" src="${darkPath}" width="270" height="64">`,
     '</picture>',
-  ].join('\n');
+  ].join('');
+  if (item.profileUrl) {
+    return `<a href="${item.profileUrl}">${picture}</a>`;
+  }
+  return picture;
+}
+
+export function renderSvgEmbed(stats, options = {}) {
+  const updatedDate = options.updatedDate || new Date().toISOString().slice(0, 10);
+  const title = options.cardTitle || 'Co-authors & Collaborators';
+  const items = options.items || buildUnifiedList(stats, options);
+  const used = new Set();
+  for (const item of items) {
+    if (!item.slug) item.slug = tileSlug(item, used);
+  }
+  const tiles = items.map((item) => renderTileEmbed(item, { svgDir: options.svgDir }));
+  const lines = [`### ${title}`, ''];
+  if (tiles.length) lines.push(tiles.join('\n'));
+  else lines.push('_No co-authors or collaborators detected yet._');
+  lines.push('', footerLine(stats, updatedDate));
+  return lines.join('\n');
 }
 
 export function renderMarkdownTables(stats, options = {}) {
-  const maxAi = Math.max(1, Number(options.maxAi) || 8);
-  const maxHumans = Math.max(1, Number(options.maxHumans) || 8);
   const updatedDate = options.updatedDate || new Date().toISOString().slice(0, 10);
-
-  const aiItems = (stats.aiCoauthors || []).slice(0, maxAi);
-  const humanItems = (stats.collaborators || []).slice(0, maxHumans);
+  const items = options.items || buildUnifiedList(stats, options);
 
   const sections = [];
-
-  sections.push('#### AI Co-authors');
-  if (aiItems.length > 0) {
-    sections.push('| AI Tool | Commits |');
+  if (items.length > 0) {
+    sections.push('| Contributor | Contributions |');
     sections.push('|---|---:|');
-    for (const item of aiItems) {
-      sections.push(`| ${item.label} | ${item.commits} |`);
+    for (const item of items) {
+      const name = item.profileUrl ? `[${item.displayName}](${item.profileUrl})` : item.displayName;
+      sections.push(`| ${name} | ${item.contribution} |`);
     }
   } else {
-    sections.push('_No AI co-authors detected yet._');
+    sections.push('_No co-authors or collaborators detected yet._');
   }
 
   sections.push('');
-  sections.push('#### Collaborators & PR Reviewers');
-  if (humanItems.length > 0) {
-    sections.push('| Collaborator | Commits | PR Approvals | PR Reviews |');
-    sections.push('|---|---:|---:|---:|');
-    for (const h of humanItems) {
-      const commits = h.commits + h.coauthored;
-      sections.push(`| ${h.displayName} | ${commits} | ${h.approvals} | ${h.reviews} |`);
-    }
-  } else {
-    sections.push('_No collaborators or PR reviewers detected yet._');
-  }
-
-  sections.push('');
-  sections.push(
-    `<sub>${stats.totalUniqueCommits} unique commits · ${stats.reposScanned} ${stats.reposScanned === 1 ? 'repo' : 'repos'} scanned · Updated ${updatedDate}</sub>`
-  );
-
+  sections.push(footerLine(stats, updatedDate));
   return sections.join('\n');
 }
 
@@ -67,13 +73,13 @@ export function renderSectionContent(stats, options = {}) {
   const blocks = [];
 
   if (format === 'svg' || format === 'both') {
-    blocks.push(renderSvgEmbed({ svgDir: options.svgDir, cardTitle: options.cardTitle }));
+    blocks.push(renderSvgEmbed(stats, options));
   }
   if (format === 'markdown' || format === 'both') {
     blocks.push(renderMarkdownTables(stats, options));
   }
   if (blocks.length === 0) {
-    blocks.push(renderSvgEmbed({ svgDir: options.svgDir, cardTitle: options.cardTitle }));
+    blocks.push(renderSvgEmbed(stats, options));
   }
 
   return blocks.join('\n\n');

@@ -1,6 +1,7 @@
+import { buildUnifiedList } from './rank.js';
 /**
  * Dark & Light GitHub-native SVG card generator.
- * Avatar-based layout: circular profile pictures and AI icon badges. No bar charts.
+ * Avatar-based layout: one unified grid of circular profile pictures and AI icon badges. No bar charts.
  */
 
 export function escapeXml(str) {
@@ -175,70 +176,60 @@ function renderHumanAvatar(item, cx, cy, r, clipId, theme) {
   `;
 }
 
+
+function formatAiCount(item) {
+  const n = item.contribution ?? item.commits ?? 0;
+  return `${n} ${n === 1 ? 'commit' : 'commits'}`;
+}
+
 export function renderSvgCard(stats, options = {}) {
   const themeName = options.theme === 'light' ? 'light' : 'dark';
   const theme = THEMES[themeName];
   const title = options.title || 'Co-authors & Collaborators';
-  const maxAi = Math.max(1, Number(options.maxAi) || 8);
-  const maxHumans = Math.max(1, Number(options.maxHumans) || 8);
   const updatedDate = options.updatedDate || new Date().toISOString().slice(0, 10);
 
-  const aiItems = (stats.aiCoauthors || []).slice(0, maxAi);
-  const humanItems = (stats.collaborators || []).slice(0, maxHumans);
+  const items = buildUnifiedList(stats, options);
 
   const width = 840;
   const pad = 20;
-  const colGap = 16;
-  const colWidth = (width - pad * 2 - colGap) / 2;
   const headerHeight = 52;
-  const sectionHeaderHeight = 34;
   const rowHeight = 54;
   const avatarR = 19;
   const footerHeight = 36;
+  const innerPad = 8;
 
-  const maxRows = Math.max(aiItems.length, humanItems.length, 1);
-  const panelHeight = sectionHeaderHeight + maxRows * rowHeight + 10;
-  const height = headerHeight + panelHeight + footerHeight;
-
-  const leftX = pad;
-  const rightX = pad + colWidth + colGap;
+  const rows = Math.max(1, Math.ceil(items.length / 2));
+  const panelX = pad;
   const panelY = headerHeight;
+  const panelW = width - pad * 2;
+  const panelHeight = innerPad + rows * rowHeight + innerPad;
+  const height = headerHeight + panelHeight + footerHeight;
+  const colWidth = panelW / 2;
 
-  const aiRowsSvg = aiItems.length
-    ? aiItems
+  const cells = items.length
+    ? items
         .map((item, idx) => {
-          const rowTop = panelY + sectionHeaderHeight + idx * rowHeight;
+          const col = idx % 2;
+          const row = Math.floor(idx / 2);
+          const cellX = panelX + col * colWidth;
+          const rowTop = panelY + innerPad + row * rowHeight;
           const cy = rowTop + rowHeight / 2;
-          const cx = leftX + 16 + avatarR;
-          const countText = `${item.commits} ${item.commits === 1 ? 'commit' : 'commits'}`;
+          const cx = cellX + 16 + avatarR;
+          const countText = item.kind === 'ai' ? formatAiCount(item) : formatHumanBreakdown(item);
+          const avatar =
+            item.kind === 'ai'
+              ? renderAiAvatar(item, cx, cy, avatarR, `ai-${themeName}-${idx}`)
+              : renderHumanAvatar(item, cx, cy, avatarR, `human-${themeName}-${idx}`, theme);
           return `
     <g>
-      ${renderAiAvatar(item, cx, cy, avatarR, `ai-${themeName}-${idx}`)}
-      <text x="${cx + avatarR + 12}" y="${cy + 5}" class="row-label">${escapeXml(truncate(item.label, 22))}</text>
-      <text x="${leftX + colWidth - 16}" y="${cy + 4.5}" text-anchor="end" class="row-count">${escapeXml(countText)}</text>
+      ${avatar}
+      <text x="${cx + avatarR + 12}" y="${cy + 5}" class="row-label">${escapeXml(truncate(item.displayName, 22))}</text>
+      <text x="${cellX + colWidth - 16}" y="${cy + 4.5}" text-anchor="end" class="row-count">${escapeXml(countText)}</text>
     </g>`;
         })
         .join('')
     : `
-    <text x="${leftX + 16}" y="${panelY + sectionHeaderHeight + 28}" class="empty-text">No AI co-authors detected yet</text>`;
-
-  const humanRowsSvg = humanItems.length
-    ? humanItems
-        .map((item, idx) => {
-          const rowTop = panelY + sectionHeaderHeight + idx * rowHeight;
-          const cy = rowTop + rowHeight / 2;
-          const cx = rightX + 16 + avatarR;
-          const breakdown = formatHumanBreakdown(item);
-          return `
-    <g>
-      ${renderHumanAvatar(item, cx, cy, avatarR, `human-${themeName}-${idx}`, theme)}
-      <text x="${cx + avatarR + 12}" y="${cy + 5}" class="row-label">${escapeXml(truncate(item.displayName, 20))}</text>
-      <text x="${rightX + colWidth - 16}" y="${cy + 4.5}" text-anchor="end" class="row-count">${escapeXml(breakdown)}</text>
-    </g>`;
-        })
-        .join('')
-    : `
-    <text x="${rightX + 16}" y="${panelY + sectionHeaderHeight + 28}" class="empty-text">No collaborators or PR reviewers yet</text>`;
+    <text x="${panelX + 16}" y="${panelY + innerPad + 32}" class="empty-text">No co-authors or collaborators detected yet</text>`;
 
   const footerY = panelY + panelHeight + 24;
   const footerLeft = `${stats.totalUniqueCommits} unique commits · ${stats.reposScanned} ${stats.reposScanned === 1 ? 'repo' : 'repos'} scanned`;
@@ -249,7 +240,6 @@ export function renderSvgCard(stats, options = {}) {
   <style>
     .title { font: 600 17px -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: ${theme.text}; }
     .subtitle { font: 400 12px -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: ${theme.muted}; }
-    .section-title { font: 600 11.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: ${theme.muted}; letter-spacing: 0.5px; text-transform: uppercase; }
     .row-label { font: 600 13.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: ${theme.text}; }
     .row-count { font: 400 12px ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace; fill: ${theme.muted}; }
     .monogram { font: 600 12px -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: ${theme.monogramText}; }
@@ -262,16 +252,73 @@ export function renderSvgCard(stats, options = {}) {
   <text x="${pad}" y="33" class="title">${escapeXml(title)}</text>
   <text x="${width - pad}" y="33" text-anchor="end" class="subtitle">@${escapeXml(stats.username)}</text>
 
-  <rect x="${leftX}" y="${panelY}" width="${colWidth}" height="${panelHeight}" rx="8" fill="${theme.surface}" stroke="${theme.border}" />
-  <text x="${leftX + 16}" y="${panelY + 23}" class="section-title">AI Co-authors</text>
-  ${aiRowsSvg}
-
-  <rect x="${rightX}" y="${panelY}" width="${colWidth}" height="${panelHeight}" rx="8" fill="${theme.surface}" stroke="${theme.border}" />
-  <text x="${rightX + 16}" y="${panelY + 23}" class="section-title">Collaborators &amp; PR Reviewers</text>
-  ${humanRowsSvg}
+  <rect x="${panelX}" y="${panelY}" width="${panelW}" height="${panelHeight}" rx="8" fill="${theme.surface}" stroke="${theme.border}" />
+  ${cells}
 
   <text x="${pad}" y="${footerY}" class="footer">${escapeXml(footerLeft)}</text>
   <text x="${width - pad}" y="${footerY}" text-anchor="end" class="footer">${escapeXml(footerRight)}</text>
 </svg>
 `;
+}
+
+function formatTileCount(item) {
+  if (item.kind === 'ai') {
+    const n = item.contribution ?? item.commits ?? 0;
+    return `${n} ${n === 1 ? 'commit' : 'commits'}`;
+  }
+  return formatHumanBreakdown(item);
+}
+
+/**
+ * One compact contributor tile. Avatars are circular; photos are base64 data URIs.
+ */
+export function renderContributorTile(item, options = {}) {
+  const themeName = options.theme === 'light' ? 'light' : 'dark';
+  const theme = THEMES[themeName];
+  const width = 270;
+  const height = 64;
+  const r = 20;
+  const cx = 34;
+  const cy = 32;
+  const clipId = `tile-${themeName}`;
+  const name = item.displayName || item.label || item.login || 'Unknown';
+  const count = formatTileCount(item);
+
+  const avatar = item.avatarDataUri
+    ? renderHumanAvatar(item, cx, cy, r, clipId, theme)
+    : item.kind === 'ai'
+      ? renderAiAvatar(item, cx, cy, r, clipId)
+      : renderHumanAvatar(item, cx, cy, r, clipId, theme);
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(name)}">
+  <title>${escapeXml(name)}</title>
+  <style>
+    .name { font: 600 14px -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: ${theme.text}; }
+    .count { font: 400 12px ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace; fill: ${theme.muted}; }
+    .monogram { font: 600 12px -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: ${theme.monogramText}; }
+  </style>
+  <rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="10" fill="${theme.bg}" stroke="${theme.border}" />
+  ${avatar}
+  <text x="64" y="28" class="name">${escapeXml(truncate(name, 22))}</text>
+  <text x="64" y="46" class="count">${escapeXml(count)}</text>
+</svg>
+`;
+}
+
+export function tileSlug(item, used = new Set()) {
+  const raw = item.login || item.id || item.displayName || 'contributor';
+  let slug = String(raw)
+    .toLowerCase()
+    .replace(/^@/, '')
+    .replace(/\[bot\]/g, '-bot')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '') || 'contributor';
+  let unique = slug;
+  let n = 2;
+  while (used.has(unique)) {
+    unique = `${slug}-${n}`;
+    n += 1;
+  }
+  used.add(unique);
+  return unique;
 }

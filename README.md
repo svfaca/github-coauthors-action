@@ -3,7 +3,7 @@
 Automatically display your **AI co-authors** (Grok Bot, Claude, GitHub Copilot, OpenAI Codex, Cursor, DeepSeek, Gemini, and more), **human collaborators**, and **PR reviewers/approvers** on your GitHub profile `README.md`.
 
 - **Zero dependencies** — runs natively on Node.js 20 in seconds.
-- **Dark & Light SVG cards** — GitHub-native design with circular profile avatars (real GitHub photos embedded as base64, plus AI icon badges) using `<picture>` with `prefers-color-scheme`, plus optional Markdown tables.
+- **Dark & Light SVG cards** — GitHub-native design with circular profile avatars (real GitHub photos embedded as base64, plus AI icon badges) using `<picture>` with `prefers-color-scheme`, plus optional Markdown tables. AI co-authors and human collaborators are shown together in one list, ordered by contribution count.
 - **Automatic repo discovery** — scans all accessible repositories you own or contributed to via GitHub's GraphQL API and deduplicates shared commit SHAs.
 - **Privacy-first** — optionally aggregates accessible private repos using a PAT **without ever exposing private repo names or commit contents**.
 

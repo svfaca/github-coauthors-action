@@ -2,12 +2,14 @@
  * Entry point for svfaca/github-coauthors-action
  */
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { discoverRepositories, fetchRepoCommits, fetchPrReviews } from './github.js';
 import { aggregateStats } from './parser.js';
-import { renderSvgCard } from './svg.js';
-import { attachCollaboratorAvatars } from './avatars.js';
+import { renderContributorTile, tileSlug } from './svg.js';
+import { buildUnifiedList } from './rank.js';
+import { assignProfileLinks, resolveMissingHumanLogins } from './identities.js';
+import { fetchAvatarDataUri } from './avatars.js';
 import { renderSectionContent, replaceReadmeSection } from './markdown.js';
 import { commitAndPush } from './git.js';
 
@@ -87,33 +89,51 @@ async function run() {
     `Analyzed ${stats.totalUniqueCommits} unique commits across ${stats.reposScanned} repos. AI co-authors: ${stats.aiCoauthors.length}, Collaborators/Reviewers: ${stats.collaborators.length}.`
   );
 
-  const updatedDate = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const updatedDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  await resolveMissingHumanLogins(stats.collaborators, { token });
+  const items = assignProfileLinks(buildUnifiedList(stats, { maxAi, maxHumans }));
+  const usedSlugs = new Set();
+  for (const item of items) item.slug = tileSlug(item, usedSlugs);
+
   const pathsToCommit = [readmePath];
 
   if (format === 'svg' || format === 'both') {
-    const embedded = await attachCollaboratorAvatars(stats.collaborators, { maxHumans });
-    console.log(`Embedded ${embedded} profile avatar(s) as base64 data URIs.`);
-    mkdirSync(svgDir, { recursive: true });
-    const darkSvg = renderSvgCard(stats, {
-      theme: 'dark',
-      title: cardTitle,
-      maxAi,
-      maxHumans,
-      updatedDate,
-    });
-    const lightSvg = renderSvgCard(stats, {
-      theme: 'light',
-      title: cardTitle,
-      maxAi,
-      maxHumans,
-      updatedDate,
-    });
+    let embedded = 0;
+    await Promise.all(
+      items.map(async (item) => {
+        if (!item.login) return;
+        const uri = await fetchAvatarDataUri(item.login);
+        if (uri) {
+          item.avatarDataUri = uri;
+          embedded += 1;
+        }
+      })
+    );
+    console.log(`Embedded ${embedded} GitHub profile photo(s) as base64 data URIs.`);
+    for (const item of items) {
+      console.log(`${item.displayName} -> ${item.profileUrl || 'no profile link'} (${item.contribution})`);
+    }
 
-    const darkPath = join(svgDir, 'coauthors-dark.svg');
-    const lightPath = join(svgDir, 'coauthors-light.svg');
-    writeFileSync(darkPath, darkSvg, 'utf8');
-    writeFileSync(lightPath, lightSvg, 'utf8');
-    pathsToCommit.push(darkPath, lightPath);
+    const tilesDir = join(svgDir, 'tiles');
+    mkdirSync(tilesDir, { recursive: true });
+    const keep = new Set();
+    for (const item of items) {
+      const darkName = `${item.slug}-dark.svg`;
+      const lightName = `${item.slug}-light.svg`;
+      writeFileSync(join(tilesDir, darkName), renderContributorTile(item, { theme: 'dark' }), 'utf8');
+      writeFileSync(join(tilesDir, lightName), renderContributorTile(item, { theme: 'light' }), 'utf8');
+      keep.add(darkName);
+      keep.add(lightName);
+    }
+    for (const name of readdirSync(tilesDir)) {
+      if (!keep.has(name)) unlinkSync(join(tilesDir, name));
+    }
+    for (const stale of ['coauthors-dark.svg', 'coauthors-light.svg']) {
+      const stalePath = join(svgDir, stale);
+      if (existsSync(stalePath)) rmSync(stalePath);
+    }
+    pathsToCommit.push(svgDir);
   }
 
   const readmeRaw = readFileSync(readmePath, 'utf8');
@@ -124,6 +144,7 @@ async function run() {
     maxAi,
     maxHumans,
     updatedDate,
+    items,
   });
   const updatedReadme = replaceReadmeSection(readmeRaw, section);
   writeFileSync(readmePath, updatedReadme, 'utf8');

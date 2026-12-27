@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderSvgCard, escapeXml, initials } from '../src/svg.js';
+import { renderContributorTile, escapeXml, initials, tileSlug } from '../src/svg.js';
 import { fetchAvatarDataUri, attachCollaboratorAvatars } from '../src/avatars.js';
+import { resolveMissingHumanLogins, githubProfileUrl } from '../src/identities.js';
 
 const tinyPng =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -16,50 +17,40 @@ test('initials builds a monogram for contributors without a GitHub handle', () =
   assert.equal(initials('@alice'), 'AL');
 });
 
-test('renderSvgCard uses circular avatars and no progress bars', () => {
-  const stats = {
-    username: 'svfaca',
-    totalUniqueCommits: 120,
-    reposScanned: 6,
-    aiCoauthors: [
-      { id: 'grok-bot', label: 'Grok Bot', color: '#38bdf8', commits: 45 },
-      { id: 'claude', label: 'Claude', color: '#d97757', commits: 12 },
-      { id: 'github-copilot', label: 'GitHub Copilot', color: '#a371f7', commits: 6 },
-      { id: 'openai-codex', label: 'OpenAI Codex', color: '#10a37f', commits: 4 },
-    ],
-    collaborators: [
-      {
-        login: 'joao',
-        displayName: '@joao&dev',
-        commits: 10,
-        coauthored: 0,
-        approvals: 2,
-        reviews: 2,
-        totalScore: 12,
-        avatarDataUri: tinyPng,
-      },
-      { displayName: 'Israel', commits: 1, coauthored: 0, approvals: 0, reviews: 0, totalScore: 1 },
-    ],
+test('renderContributorTile draws a circular avatar tile without progress bars', () => {
+  const human = {
+    kind: 'human',
+    login: 'joao',
+    displayName: '@joao&dev',
+    commits: 10,
+    coauthored: 0,
+    approvals: 2,
+    reviews: 2,
+    avatarDataUri: tinyPng,
   };
+  const ai = { kind: 'ai', id: 'grok-bot', displayName: '@grokbot', color: '#38bdf8', commits: 45, contribution: 45, avatarDataUri: tinyPng };
+  const mono = { kind: 'human', displayName: 'Israel', commits: 1, coauthored: 0, approvals: 0, reviews: 0 };
 
-  const dark = renderSvgCard(stats, { theme: 'dark', title: 'Co-authors & Collaborators', updatedDate: '2026-12-26' });
-  const light = renderSvgCard(stats, { theme: 'light', title: 'Co-authors & Collaborators', updatedDate: '2026-12-26' });
+  const dark = renderContributorTile(human, { theme: 'dark' });
+  const light = renderContributorTile(ai, { theme: 'light' });
+  const monogram = renderContributorTile(mono, { theme: 'dark' });
 
   assert.match(dark, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
-  assert.match(dark, /#0d1117/);
+  assert.match(dark, /width="270"/);
+  assert.match(dark, /height="64"/);
   assert.match(dark, /@joao&amp;dev/);
-  assert.match(dark, /120 unique commits/);
-  assert.match(dark, /Updated 2026-12-26/);
-  assert.match(dark, /<\/svg>\s*$/);
-  assert.match(dark, /<clipPath id="human-dark-0">/);
   assert.match(dark, /data:image\/png;base64,/);
-  assert.match(dark, /class="monogram">IS</);
+  assert.match(dark, /<clipPath/);
+  assert.match(dark, /<\/svg>\s*$/);
   assert.doesNotMatch(dark, /height="6"/);
-  assert.doesNotMatch(dark, /<rect[^>]*rx="3"/);
 
   assert.match(light, /#ffffff/);
-  assert.match(light, /Co-authors &amp; Collaborators/);
-  assert.match(light, /<clipPath id="human-light-0">/);
+  assert.match(light, /@grokbot/);
+  assert.match(light, /45 commits/);
+  assert.match(light, /data:image\/png;base64,/);
+
+  assert.match(monogram, /class="monogram">IS</);
+  assert.equal(tileSlug({ login: 'Israelsoaresdasilva' }), 'israelsoaresdasilva');
 });
 
 test('fetchAvatarDataUri embeds image bytes and skips non-image responses', async () => {
@@ -104,4 +95,26 @@ test('attachCollaboratorAvatars only fetches people with a login', async () => {
   assert.equal(calls, 1);
   assert.match(people[0].avatarDataUri, /^data:image\/png;base64,/);
   assert.equal(people[1].avatarDataUri, undefined);
+});
+
+test('resolveMissingHumanLogins uses a matching repository owner and skips unrelated owners', async () => {
+  const fetchImpl = async (url) => {
+    if (String(url).includes('/search/commits')) {
+      return {
+        ok: true,
+        json: async () => ({
+          items: [{ repository: { owner: { login: 'Israelsoaresdasilva' } } }],
+        }),
+      };
+    }
+    if (String(url).includes('/users/Israelsoaresdasilva')) {
+      return { ok: true, json: async () => ({ login: 'Israelsoaresdasilva', name: 'israel soares' }) };
+    }
+    return { ok: false, json: async () => ({}) };
+  };
+  const people = [{ login: '', name: 'Israel', email: 'israel@example.com', displayName: 'Israel' }];
+  await resolveMissingHumanLogins(people, { token: 'test', fetchImpl });
+  assert.equal(people[0].login, 'Israelsoaresdasilva');
+  assert.equal(people[0].displayName, '@Israelsoaresdasilva');
+  assert.equal(githubProfileUrl('grokbot'), 'https://github.com/grokbot');
 });

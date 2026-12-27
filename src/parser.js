@@ -268,6 +268,7 @@ export function aggregateStats({
         key,
         login: login || '',
         name: name || login || email.split('@')[0] || 'Unknown',
+        email: email || '',
         commits: 0,
         coauthored: 0,
         approvals: 0,
