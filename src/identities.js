@@ -123,3 +123,30 @@ export function assignProfileLinks(items) {
   }
   return items;
 }
+
+/**
+ * Keep only contributors whose login resolves to a real GitHub account.
+ * Contributors without a login, or whose login returns 404, are dropped.
+ */
+export async function keepResolvedGithubProfiles(items, { token, fetchImpl = fetch } = {}) {
+  const kept = [];
+  for (const item of items || []) {
+    const login = String(item.login || '').trim();
+    if (!login) continue;
+    try {
+      const profile = await githubJson(
+        `https://api.github.com/users/${encodeURIComponent(login)}`,
+        token,
+        fetchImpl
+      );
+      if (!profile?.login) continue;
+      item.login = profile.login;
+      item.displayName = `@${profile.login}`;
+      item.profileUrl = githubProfileUrl(profile.login);
+      kept.push(item);
+    } catch {
+      // Skip contributors whose GitHub account cannot be confirmed.
+    }
+  }
+  return kept;
+}

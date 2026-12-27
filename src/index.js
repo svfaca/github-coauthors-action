@@ -8,7 +8,7 @@ import { discoverRepositories, fetchRepoCommits, fetchPrReviews } from './github
 import { aggregateStats, orgExcludePatterns } from './parser.js';
 import { renderContributorTile, tileSlug } from './svg.js';
 import { buildUnifiedList } from './rank.js';
-import { assignProfileLinks, resolveMissingHumanLogins } from './identities.js';
+import { assignProfileLinks, resolveMissingHumanLogins, keepResolvedGithubProfiles } from './identities.js';
 import { fetchAvatarDataUri } from './avatars.js';
 import { renderSectionContent, replaceReadmeSection } from './markdown.js';
 import { commitAndPush } from './git.js';
@@ -33,6 +33,7 @@ async function run() {
   const includePrivate = getBoolInput('include_private', true);
   const excludeReposRaw = getInput('exclude_repos', '');
   const excludeOrgsRaw = getInput('exclude_orgs', '');
+  const requireGithubProfile = getBoolInput('require_github_profile', true);
   const maxAi = Number(getInput('max_ai', '8')) || 8;
   const maxHumans = Number(getInput('max_humans', '8')) || 8;
   const readmePath = getInput('readme_path', 'README.md');
@@ -98,7 +99,13 @@ async function run() {
   const now = new Date();
   const updatedDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   await resolveMissingHumanLogins(stats.collaborators, { token });
-  const items = assignProfileLinks(buildUnifiedList(stats, { maxAi, maxHumans }));
+  if (requireGithubProfile) {
+    stats.collaborators = (stats.collaborators || []).filter((person) => person.login);
+  }
+  let items = assignProfileLinks(buildUnifiedList(stats, { maxAi, maxHumans }));
+  if (requireGithubProfile) {
+    items = await keepResolvedGithubProfiles(items, { token });
+  }
   const usedSlugs = new Set();
   for (const item of items) item.slug = tileSlug(item, usedSlugs);
 

@@ -38,6 +38,10 @@ inputs:
     description: 'Comma-separated org logins to skip before any commit or pull-request reads (case-insensitive)'
     required: false
     default: ''
+  require_github_profile:
+    description: 'When true, skip contributors whose GitHub login cannot be resolved to a real GitHub account'
+    required: false
+    default: 'true'
   max_ai:
     description: 'Maximum number of AI co-authors to display'
     required: false

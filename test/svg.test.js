@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderContributorTile, escapeXml, initials, tileSlug } from '../src/svg.js';
 import { fetchAvatarDataUri, attachCollaboratorAvatars } from '../src/avatars.js';
-import { resolveMissingHumanLogins, githubProfileUrl } from '../src/identities.js';
+import { resolveMissingHumanLogins, githubProfileUrl, keepResolvedGithubProfiles } from '../src/identities.js';
 
 const tinyPng =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -117,4 +117,23 @@ test('resolveMissingHumanLogins uses a matching repository owner and skips unrel
   assert.equal(people[0].login, 'Israelsoaresdasilva');
   assert.equal(people[0].displayName, '@Israelsoaresdasilva');
   assert.equal(githubProfileUrl('grokbot'), 'https://github.com/grokbot');
+});
+
+test('keepResolvedGithubProfiles drops contributors without a real GitHub account', async () => {
+  const fetchImpl = async (url) => {
+    if (String(url).includes('/users/alice')) {
+      return { ok: true, json: async () => ({ login: 'alice' }) };
+    }
+    return { ok: false, json: async () => ({ message: 'Not Found' }) };
+  };
+  const kept = await keepResolvedGithubProfiles(
+    [
+      { login: 'alice', displayName: '@alice' },
+      { login: '', displayName: 'Nosta', email: 'nosta@example.com' },
+      { login: 'missing-user', displayName: '@missing-user' },
+    ],
+    { token: 'test', fetchImpl }
+  );
+  assert.deepEqual(kept.map((item) => item.login), ['alice']);
+  assert.equal(kept[0].profileUrl, 'https://github.com/alice');
 });
