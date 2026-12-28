@@ -1,5 +1,7 @@
 # Co-authors & Collaborators
 
+![Views](https://visitor-badge.laobi.icu/badge?page_id=svfaca.github-coauthors-action&left_text=Views)
+
 ![Co-authors & Collaborators preview](docs/preview-dark.png)
 
 Automatically display your **AI co-authors** (Grok Bot, Claude, GitHub Copilot, OpenAI Codex, Cursor, DeepSeek, Gemini, and more), **human collaborators**, and **PR reviewers/approvers** on your GitHub profile `README.md`.
